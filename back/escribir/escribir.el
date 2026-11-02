@@ -292,6 +292,15 @@ Pegada a una letra (un correo) o al cancelar con C-g, escribe un @ normal."
                   (list "" 'escribir-modo (default-value 'mode-line-format))))
   ;; Sin «Wrap» ni «Jinx[es en_US]»: ocupan lugar y siempre están encendidos.
   (setf (alist-get 'visual-line-mode minor-mode-alist) '(""))
+  ;; El botón central pega la selección primaria, y lo hace la terminal antes
+  ;; de que emacs se entere. Con el ratón en manos de emacs la terminal le
+  ;; manda el clic en vez de pegar, y aquí no hace nada. Para seleccionar y
+  ;; copiar hacia otro programa: Shift + arrastrar (eso sí lo atiende la
+  ;; terminal); pegar desde fuera sigue siendo Ctrl+Shift+V.
+  (xterm-mouse-mode 1)
+  (dolist (ev '([mouse-2] [down-mouse-2] [drag-mouse-2] [double-mouse-2]
+                [triple-mouse-2]))
+    (global-set-key ev #'ignore))
   (run-at-time 0 1 #'escribir--tic)
   (when escribir-archivo-enlaces
     (escribir--leer-enlaces)
