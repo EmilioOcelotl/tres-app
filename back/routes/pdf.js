@@ -18,6 +18,7 @@ const fontsPath = path.join(__dirname, '..', '..', 'assets', 'fonts');
 const COLOR_ACCENT = '#000000';
 const COLOR_TEXT   = '#111111';
 const COLOR_DIM    = '#888888';
+const OBLICUO_CURSIVA = 12; // grados: la itálica simulada de Space Grotesk
 
 // Notas de código (type=code en Trilium): tipografía y paleta de sintaxis
 const FUENTE_MONO      = path.join(fontsPath, 'SpaceMono-Regular.ttf');
@@ -374,9 +375,11 @@ function renderizarLista(doc, items, fontPath, linkCtx) {
 function renderizarSegmentosInline(doc, texto, fontPath, linkCtx, estilo = null) {
   // Además de negritas y enlaces markdown, las URLs sueltas (Referencias las
   // traen como texto con href vacío) se anotan como enlace URI.
+  // Las cursivas (<em>) llegan de turndown como _texto_; un guion bajo
+  // literal llega escapado (\_), así que el delimitador no se confunde.
   const segmentos = texto
-    .split(/(\*\*[\s\S]+?\*\*|\[[^\]]+\]\([^)]+\)|https?:\/\/[^\s<>()[\]"]+[^\s<>()[\]".,;:])/g)
-    .filter(s => s.length > 0);
+    .split(/(\*\*[\s\S]+?\*\*|\[[^\]]+\]\([^)]+\)|https?:\/\/[^\s<>()[\]"]+[^\s<>()[\]".,;:]|(?<![\\\w])_(?=\S)(?:\\.|[^_\\])+?(?<=[^\s\\])_(?!\w))/g)
+    .filter(s => s && s.length > 0);
   doc.font(fontPath).fontSize(estilo?.tamano ?? 10.5);
   if (estilo?.sangria) doc.x = MARGIN + estilo.sangria;
 
@@ -390,6 +393,7 @@ function renderizarSegmentosInline(doc, texto, fontPath, linkCtx, estilo = null)
       underline: false,
       goTo: null,
       link: null,
+      oblique: false,
       paragraphGap: estilo?.paragraphGap ?? 6,
       lineGap: LINE_GAP
     };
@@ -429,12 +433,20 @@ function renderizarSegmentosInline(doc, texto, fontPath, linkCtx, estilo = null)
     }
 
     const negrita = seg.startsWith('**') && seg.endsWith('**') && seg.length > 4;
+    // Space Grotesk no tiene itálica: se simula inclinando el trazo
+    // (decisión del autor 2026-11-01). Un enlace dentro de la cursiva
+    // conserva sólo su texto.
+    const cursiva = !negrita && /^_[\s\S]+_$/.test(seg) && seg.length > 2;
     opciones.stroke = negrita;
+    if (cursiva) opciones.oblique = OBLICUO_CURSIVA;
+
+    let visible = negrita ? seg.slice(2, -2) : cursiva ? seg.slice(1, -1) : seg;
+    if (cursiva) visible = visible.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
 
     doc.fillColor(COLOR_TEXT)
        .strokeColor(COLOR_TEXT)
        .lineWidth(0.3)
-       .text(desescaparMarkdown(negrita ? seg.slice(2, -2) : seg), opciones);
+       .text(desescaparMarkdown(visible), opciones);
   });
 }
 
