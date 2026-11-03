@@ -39,6 +39,23 @@ const MARGIN  = 72;   // laterales: fijan la medida de la línea
 const MARGIN_V = 56;  // superior e inferior
 const LINE_GAP = 3;   // interlineado adicional del cuerpo
 const PARRAFO_GAP = 0.25; // entre párrafos, en líneas (moveDown)
+const CUERPO = 11;        // tamaño del texto corrido (antes 10.5)
+const ALTO_FIG_MIN = 240; // una figura no se encoge por debajo de esto
+const LIMITE_INF = PAGE_H - MARGIN_V - 18; // 18pt de zona de footer
+
+// Mantener un título con lo que le sigue: cuánto espacio pide el arranque del
+// contenido (tres líneas de texto, dos de código o una figura a su tamaño mínimo).
+function espacioArranque(doc, nodo) {
+  const html = nodo?.content
+    ? (Buffer.isBuffer(nodo.content) ? nodo.content.toString('utf8') : nodo.content)
+    : '';
+  if (!html.trim()) return CUERPO * 4;                        // contenedor: el título del hijo
+  if (nodo.type === 'code') return CODE_PAD + (CODE_SIZE + CODE_GAP) * 3 + 10;
+  const inicio = html.replace(/^(\s|<p>(\s|&nbsp;|<br>)*<\/p>)+/, '');
+  if (/^<figure\b/.test(inicio)) return ALTO_FIG_MIN + 40;  // figura + pie
+  if (/^<h[1-6]\b/.test(inicio)) return 11.5 * 2.5 + (CUERPO + LINE_GAP + 3) * 3; // subtítulo + tres líneas
+  return (CUERPO + LINE_GAP + 3) * 3;                         // tres líneas de cuerpo
+}
 
 // Regla horizontal fina
 function reglaTenue(doc, y, color = '#dddddd', grosor = 0.4) {
@@ -282,8 +299,9 @@ function desescaparMarkdown(texto) {
 function renderizarEncabezadoInterno(doc, texto, nivelMd, fontPath) {
   // Encabezado dentro del contenido de una nota: siempre por debajo del
   // título del nodo que lo contiene (los títulos estructurales van de 18 a 10pt).
-  const fontSize = nivelMd <= 2 ? 10.5 : 9.5;
-  if (doc.y + fontSize * 4 > PAGE_H - MARGIN_V) doc.addPage();
+  const fontSize = nivelMd <= 2 ? 11.5 : 10.5;
+  // el encabezado y al menos tres líneas de lo que sigue
+  if (doc.y + fontSize * 2.5 + (CUERPO + LINE_GAP + 3) * 3 > LIMITE_INF) doc.addPage();
 
   // En un encabezado el enlace se reduce a su texto (sin anotación)
   const textoPlano = desescaparMarkdown(texto.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1'));
@@ -334,7 +352,7 @@ function renderizarParrafo(doc, texto, fontPath, linkCtx, estilo = null) {
 // la izquierda y un punto más chica, sin el `>`. La referencia va dentro del
 // bloque, al final, como en APA.
 const SANGRIA_CITA = 28;
-const ESTILO_CITA = { sangria: SANGRIA_CITA, tamano: 9.5 };
+const ESTILO_CITA = { sangria: SANGRIA_CITA, tamano: 10 };
 
 function renderizarCita(doc, texto, fontPath, linkCtx) {
   doc.moveDown(0.3);
@@ -355,7 +373,7 @@ function renderizarLista(doc, items, fontPath, linkCtx) {
   doc.moveDown(0.3);
   for (const item of items) {
     const base = item.nivel * SANGRIA_NIVEL;
-    doc.font(fontPath).fontSize(10.5);
+    doc.font(fontPath).fontSize(CUERPO);
     if (doc.y + doc.currentLineHeight(true) + 4 > PAGE_H - MARGIN_V) doc.addPage();
 
     const y = doc.y;
@@ -366,7 +384,7 @@ function renderizarLista(doc, items, fontPath, linkCtx) {
     doc.y = y;
 
     renderizarSegmentosInline(doc, item.texto.trim(), fontPath, linkCtx,
-      { sangria: base + SANGRIA_LISTA, tamano: 10.5, paragraphGap: 4 });
+      { sangria: base + SANGRIA_LISTA, tamano: CUERPO, paragraphGap: 4 });
     doc.x = MARGIN;
   }
   doc.moveDown(0.4);
@@ -380,7 +398,7 @@ function renderizarSegmentosInline(doc, texto, fontPath, linkCtx, estilo = null)
   const segmentos = texto
     .split(/(\*\*[\s\S]+?\*\*|\[[^\]]+\]\([^)]+\)|https?:\/\/[^\s<>()[\]"]+[^\s<>()[\]".,;:]|(?<![\\\w])_(?=\S)(?:\\.|[^_\\])+?(?<=[^\s\\])_(?!\w))/g)
     .filter(s => s && s.length > 0);
-  doc.font(fontPath).fontSize(estilo?.tamano ?? 10.5);
+  doc.font(fontPath).fontSize(estilo?.tamano ?? CUERPO);
   if (estilo?.sangria) doc.x = MARGIN + estilo.sangria;
 
   segmentos.forEach((seg, i) => {
@@ -499,8 +517,12 @@ function renderizarBloqueCodigo(doc, codigo, fontMono, fontMonoBold) {
   fondo(y, CODE_PAD);
   y += CODE_PAD;
 
-  for (const tokens of visuales) {
-    if (y + lineH + CODE_PAD > maxY) {
+  for (const [i, tokens] of visuales.entries()) {
+    // Un encabezado (MAYÚSCULAS) no cierra la página: si no caben él y dos
+    // líneas más, pasa entero a la siguiente.
+    const esEncabezado = tokens.some(t => t.tipo === 'encabezado') && i > 0;
+    const reserva = esEncabezado ? lineH * 3 : lineH;
+    if (y + reserva + CODE_PAD > maxY) {
       fondo(y, CODE_PAD); // cierre inferior del bloque en esta página
       doc.addPage();
       y = doc.y;
@@ -617,14 +639,12 @@ async function renderizarConImagenes(doc, markdown, fontPath, noteService, figCt
             ? adjunto.content
             : Buffer.from(adjunto.content);
 
-          // La figura sale de la columna de texto: usa el ancho de la página menos
-          // MARGEN_FIG por lado, y un alto tope que deja sitio al pie en la misma
-          // página. No se encoge para caber en lo que queda: si no cabe a su tamaño,
-          // pasa a la página siguiente (así todas las de un mismo formato miden igual).
-          const MARGEN_FIG = 36;
+          // La figura ocupa a lo sumo el ancho de la columna de texto (se alinea con
+          // sus márgenes) y hasta ALTO_MAX de alto, con sitio para el pie en la misma
+          // página. Abajo se decide qué pasa si no cabe en lo que queda.
           const ALTO_MAX   = 400;
           const footerBuf  = 18;
-          const anchoMax   = PAGE_W - MARGEN_FIG * 2;
+          const anchoMax   = PAGE_W - MARGIN * 2;
 
           const img = doc.openImage(imgBuffer);
           let escala = Math.min(anchoMax / img.width, ALTO_MAX / img.height);
@@ -634,15 +654,14 @@ async function renderizarConImagenes(doc, markdown, fontPath, noteService, figCt
           const altoPie = doc.heightOfString(caption ? `${label}  ${caption}` : label,
             { width: PAGE_W - MARGIN * 2, lineGap: 2 });
 
-          // Si no cabe a su tamaño pero queda al menos ALTO_MIN (el tope anterior),
+          // Si no cabe a su tamaño pero queda al menos ALTO_FIG_MIN (el tope anterior),
           // se encoge a lo que queda: así no deja media página en blanco y nunca sale
           // más chica que antes. Con menos espacio, pasa a la página siguiente.
-          const ALTO_MIN   = 240;
           const separacion = doc.currentLineHeight(true) * 1.1; // moveDown(0.5) + moveDown(0.6)
           const limite     = PAGE_H - MARGIN_V - footerBuf;
           const disponible = limite - doc.y - separacion - altoPie;
           if (img.height * escala > disponible) {
-            if (disponible >= ALTO_MIN) {
+            if (disponible >= ALTO_FIG_MIN) {
               escala = Math.min(anchoMax / img.width, disponible / img.height);
             } else {
               doc.addPage();
@@ -858,9 +877,9 @@ async function procesarContenidoJerarquico(doc, nodo, turndownService, nivel = 0
         break;
 
       case 2:
-        fontSize = 12;
+        fontSize = 12.5;
         isTitle  = true;
-        if (doc.y + fontSize * 5 > PAGE_H - MARGIN_V) doc.addPage();
+        if (doc.y + fontSize * 3 + espacioArranque(doc, nodo) > LIMITE_INF) doc.addPage();
 
         registrarDestino();
 
@@ -877,9 +896,9 @@ async function procesarContenidoJerarquico(doc, nodo, turndownService, nivel = 0
         break;
 
       case 3:
-        fontSize = 11;
+        fontSize = 11.5;
         isTitle  = true;
-        if (doc.y + fontSize * 4 > PAGE_H - MARGIN_V) doc.addPage();
+        if (doc.y + fontSize * 2.5 + espacioArranque(doc, nodo) > LIMITE_INF) doc.addPage();
 
         registrarDestino();
 
@@ -896,9 +915,9 @@ async function procesarContenidoJerarquico(doc, nodo, turndownService, nivel = 0
         break;
 
       case 4:
-        fontSize = 10;
+        fontSize = 10.5;
         isTitle  = true;
-        if (doc.y + fontSize * 4 > PAGE_H - MARGIN_V) doc.addPage();
+        if (doc.y + fontSize * 2.5 + espacioArranque(doc, nodo) > LIMITE_INF) doc.addPage();
 
         registrarDestino();
 
