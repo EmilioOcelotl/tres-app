@@ -606,9 +606,9 @@ async function renderizarConImagenes(doc, markdown, fontPath, noteService, figCt
       const caption      = mImagen[2] ? mImagen[2].trim() : '';
 
       figCtx.count++;
-      const numFig    = figCtx.count;
-      const pageIndex = doc.bufferedPageRange().count - 1;
-      figCtx.figuras.push({ num: numFig, caption, pageIndex });
+      const numFig = figCtx.count;
+      const figura = { num: numFig, caption, pageIndex: doc.bufferedPageRange().count - 1 };
+      figCtx.figuras.push(figura);
 
       try {
         const adjunto = await noteService.getAttachmentBlob(attachmentId);
@@ -617,25 +617,49 @@ async function renderizarConImagenes(doc, markdown, fontPath, noteService, figCt
             ? adjunto.content
             : Buffer.from(adjunto.content);
 
-          const maxWidth    = PAGE_W - MARGIN * 2;
-          const maxHeight   = 240;
-          const minUtil     = 200;
-          const footerBuf   = 18;
-          const captionH    = 20;
+          // La figura sale de la columna de texto: usa el ancho de la página menos
+          // MARGEN_FIG por lado, y un alto tope que deja sitio al pie en la misma
+          // página. No se encoge para caber en lo que queda: si no cabe a su tamaño,
+          // pasa a la página siguiente (así todas las de un mismo formato miden igual).
+          const MARGEN_FIG = 36;
+          const ALTO_MAX   = 400;
+          const footerBuf  = 18;
+          const anchoMax   = PAGE_W - MARGEN_FIG * 2;
 
-          const disponible = PAGE_H - MARGIN_V - footerBuf - doc.y - 8 - captionH;
-          const fitHeight  = disponible >= minUtil
-            ? Math.min(disponible, maxHeight)
-            : maxHeight;
+          const img = doc.openImage(imgBuffer);
+          let escala = Math.min(anchoMax / img.width, ALTO_MAX / img.height);
 
-          if (disponible < minUtil) doc.addPage();
+          const label = `Fig. ${numFig}`;
+          doc.font(fontPath).fontSize(8);
+          const altoPie = doc.heightOfString(caption ? `${label}  ${caption}` : label,
+            { width: PAGE_W - MARGIN * 2, lineGap: 2 });
+
+          // Si no cabe a su tamaño pero queda al menos ALTO_MIN (el tope anterior),
+          // se encoge a lo que queda: así no deja media página en blanco y nunca sale
+          // más chica que antes. Con menos espacio, pasa a la página siguiente.
+          const ALTO_MIN   = 240;
+          const separacion = doc.currentLineHeight(true) * 1.1; // moveDown(0.5) + moveDown(0.6)
+          const limite     = PAGE_H - MARGIN_V - footerBuf;
+          const disponible = limite - doc.y - separacion - altoPie;
+          if (img.height * escala > disponible) {
+            if (disponible >= ALTO_MIN) {
+              escala = Math.min(anchoMax / img.width, disponible / img.height);
+            } else {
+              doc.addPage();
+              figura.pageIndex = doc.bufferedPageRange().count - 1;
+            }
+          }
+          const ancho = img.width * escala;
+          const alto  = img.height * escala;
 
           doc.moveDown(0.5);
-          doc.image(imgBuffer, MARGIN, doc.y, { fit: [maxWidth, fitHeight], align: 'center' });
+          const yImagen = doc.y;
+          doc.image(img, (PAGE_W - ancho) / 2, yImagen, { width: ancho, height: alto });
+          doc.x = MARGIN;
+          doc.y = yImagen + alto;
           doc.moveDown(0.6);
 
           // Etiqueta de figura + caption
-          const label = `Fig. ${numFig}`;
           doc.fillColor(COLOR_ACCENT)
              .font(fontPath)
              .fontSize(8)
