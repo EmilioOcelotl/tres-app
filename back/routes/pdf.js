@@ -391,18 +391,114 @@ function renderizarLista(doc, items, fontPath, linkCtx) {
   doc.moveDown(0.4);
 }
 
+// ── Puntuación pegada a enlaces, cursivas y negritas (2026-11-03) ────────────
+// Cada segmento de renderizarSegmentosInline es una llamada aparte a pdfkit
+// (`continued: true`), y para pdfkit el límite entre dos llamadas siempre es
+// un punto de corte de línea, aunque no haya espacio. Si un enlace termina
+// justo en el margen, el punto que lo sigue bajaba solo al renglón siguiente.
+// Solución: el signo que sigue (con su espacio) viaja en la misma llamada que
+// el segmento, así pdfkit lo trata como parte de la palabra. En los enlaces,
+// el subrayado y el área de clic se dibujan aparte y se recortan antes del
+// signo, para que el punto no quede subrayado ni sea clicable.
+//
+// ⚠ FRÁGIL — depende de internos de pdfkit (probado con 0.13.0):
+//   - intercepta `doc._fragment(text, x, y, options)`, método privado que
+//     pdfkit llama una vez por renglón dibujado;
+//   - copia de ahí la fórmula del ancho (`textWidth + wordSpacing·(wordCount−1)
+//     + characterSpacing·(len−1)`) y la del subrayado (grosor 0.5 bajo 10 pt,
+//     si no floor(tamaño/10); a `currentLineHeight() − grosor`);
+//   - asume `bufferPages: true` para volver a la página donde quedó un renglón
+//     si el enlace se partió entre dos páginas.
+// Si se cambia la versión de pdfkit (la raíz pide ^0.13.0 y back/ ^0.14.0) o
+// se toca este archivo cerca de aquí, revisar: líneas que empiecen con
+// puntuación o con espacio, subrayados que se pasen o se queden cortos, y que
+// los GoTo sigan sin romperse. Prueba aislada y análisis en la memoria del
+// proyecto (project_pdf_style.md, «Puntuación pegada»).
+const PUNTUACION_PEGADA = /^[.,;:)\]?!»”’]+\s*/;
+
+function instalarRegistroDeRenglones(doc) {
+  if (doc._registroDeRenglones) return;
+  doc._registroDeRenglones = true;
+  const original = doc._fragment.bind(doc);
+  doc._fragment = function (text, x, y, options) {
+    if (doc._renglonesEnlace) {
+      const ws = options.wordSpacing || 0;
+      const cs = options.characterSpacing || 0;
+      const rango = doc.bufferedPageRange();
+      doc._renglonesEnlace.push({
+        x, y,
+        ancho: options.textWidth + ws * ((options.wordCount || 1) - 1) + cs * (`${text}`.length - 1),
+        pagina: rango.start + rango.count - 1
+      });
+    }
+    return original(text, x, y, options);
+  };
+}
+
+// Dibuja `texto + cola` en una sola llamada; subrayado y destino van aparte,
+// renglón por renglón, y el último se recorta al ancho de la cola.
+function textoEnlazadoConCola(doc, texto, cola, opciones) {
+  instalarRegistroDeRenglones(doc);
+  const { underline, goTo, link } = opciones;
+  const renglones = [];
+  doc._renglonesEnlace = renglones;
+  try {
+    doc.text(texto + cola, { ...opciones, underline: false, goTo: null, link: null });
+  } finally {
+    doc._renglonesEnlace = null;
+  }
+  const alto = doc.currentLineHeight();
+  const grosor = doc._fontSize < 10 ? 0.5 : Math.floor(doc._fontSize / 10);
+  const anchoCola = doc.widthOfString(cola);
+  const rango = doc.bufferedPageRange();
+  const paginaActual = rango.start + rango.count - 1;
+  renglones.forEach((r, k) => {
+    const ancho = k === renglones.length - 1 ? r.ancho - anchoCola : r.ancho;
+    if (ancho <= 0) return;
+    if (r.pagina !== paginaActual) doc.switchToPage(r.pagina);
+    if (goTo) doc.goTo(r.x, r.y, ancho, alto, goTo);
+    if (link) doc.link(r.x, r.y, ancho, alto, link);
+    if (underline) {
+      const yLinea = r.y + alto - grosor;
+      doc.save().strokeColor(COLOR_TEXT).lineWidth(grosor)
+         .moveTo(r.x, yLinea).lineTo(r.x + ancho, yLinea).stroke().restore();
+    }
+    if (r.pagina !== paginaActual) doc.switchToPage(paginaActual);
+  });
+}
+
 function renderizarSegmentosInline(doc, texto, fontPath, linkCtx, estilo = null) {
   // Además de negritas y enlaces markdown, las URLs sueltas (Referencias las
   // traen como texto con href vacío) se anotan como enlace URI.
   // Las cursivas (<em>) llegan de turndown como _texto_; un guion bajo
   // literal llega escapado (\_), así que el delimitador no se confunde.
-  const segmentos = texto
+  const crudos = texto
     .split(/(\*\*[\s\S]+?\*\*|\[[^\]]+\]\([^)]+\)|https?:\/\/[^\s<>()[\]"]+[^\s<>()[\]".,;:]|(?<![\\\w])_(?=\S)(?:\\.|[^_\\])+?(?<=[^\s\\])_(?!\w))/g)
     .filter(s => s && s.length > 0);
+
+  // La puntuación que sigue a un segmento con formato se le pega (ver arriba).
+  const conFormato = (s) => /^\[[^\]]+\]\([^)]+\)$/.test(s) || /^https?:\/\//.test(s) ||
+    (s.startsWith('**') && s.endsWith('**') && s.length > 4) || (/^_[\s\S]+_$/.test(s) && s.length > 2);
+  const piezas = [];
+  for (const seg of crudos) {
+    const previa = piezas[piezas.length - 1];
+    if (previa && !previa.cola && conFormato(previa.seg) && !conFormato(seg)) {
+      const m = seg.match(PUNTUACION_PEGADA);
+      if (m) {
+        previa.cola = m[0];
+        if (seg.length > m[0].length) piezas.push({ seg: seg.slice(m[0].length), cola: '' });
+        continue;
+      }
+    }
+    piezas.push({ seg, cola: '' });
+  }
+  const segmentos = piezas.map(p => p.seg);
+
   doc.font(fontPath).fontSize(estilo?.tamano ?? CUERPO);
   if (estilo?.sangria) doc.x = MARGIN + estilo.sangria;
 
   segmentos.forEach((seg, i) => {
+    const cola = desescaparMarkdown(piezas[i].cola);
     // En texto `continued`, pdfkit hereda las opciones de la llamada anterior:
     // stroke/underline/goTo/link se fijan explícitamente en cada segmento.
     const opciones = {
@@ -435,8 +531,9 @@ function renderizarSegmentosInline(doc, texto, fontPath, linkCtx, estilo = null)
 
       doc.fillColor(COLOR_TEXT)
          .strokeColor(COLOR_TEXT)
-         .lineWidth(0.3)
-         .text(textoEnlace, opciones);
+         .lineWidth(0.3);
+      if (cola && opciones.underline) textoEnlazadoConCola(doc, textoEnlace, cola, opciones);
+      else doc.text(textoEnlace + cola, opciones);
       return;
     }
 
@@ -446,8 +543,9 @@ function renderizarSegmentosInline(doc, texto, fontPath, linkCtx, estilo = null)
       opciones.underline = true;
       doc.fillColor(COLOR_TEXT)
          .strokeColor(COLOR_TEXT)
-         .lineWidth(0.3)
-         .text(url, opciones);
+         .lineWidth(0.3);
+      if (cola) textoEnlazadoConCola(doc, url, cola, opciones);
+      else doc.text(url, opciones);
       return;
     }
 
@@ -465,7 +563,7 @@ function renderizarSegmentosInline(doc, texto, fontPath, linkCtx, estilo = null)
     doc.fillColor(COLOR_TEXT)
        .strokeColor(COLOR_TEXT)
        .lineWidth(0.3)
-       .text(desescaparMarkdown(visible), opciones);
+       .text(desescaparMarkdown(visible) + cola, opciones);
   });
 }
 
