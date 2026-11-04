@@ -139,19 +139,20 @@ function insertarImagen(doc, rutaImagen, caption, fontPath, figNum) {
 }
 
 // ── Numeración de capítulos y secciones ──────────────────────────────────────
-// Los hijos de cada Parte llevan el romano de su Parte como prefijo (I.1, II.3)
-// y sus hijos un nivel más (I.2.1). Más profundo no se numera. Agradecimientos
-// y Referencias quedan exentos por convención académica.
+// Sólo se numera la Parte I, en arábigos: capítulos (1, 2…) y sus hijos un
+// nivel más (2.1). Más profundo no se numera. El romano queda en el título de
+// cada Parte. Las Partes II (glosario, en orden alfabético) y III van sin
+// número. Agradecimientos y Referencias quedan exentos por convención académica.
 const TITULOS_SIN_NUMERO = new Set(['agradecimientos', 'referencias']);
 
 function asignarNumeracion(root) {
   for (const parte of root.children || []) {
     const romano = parte.title?.match(/parte\s+([ivx]+)/i)?.[1]?.toUpperCase();
-    if (!romano) continue;
+    if (romano !== 'I') continue;
     let nCap = 0;
     for (const capitulo of parte.children || []) {
       if (TITULOS_SIN_NUMERO.has(capitulo.title?.trim().toLowerCase())) continue;
-      capitulo.numero = `${romano}.${++nCap}`;
+      capitulo.numero = `${++nCap}`;
       let nSec = 0;
       for (const seccion of capitulo.children || []) {
         seccion.numero = `${capitulo.numero}.${++nSec}`;
