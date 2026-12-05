@@ -21,6 +21,19 @@
 import { GrainEngine }  from 'treslib/GrainEngine';
 import { SnapToGrains } from 'treslib/SnapToGrains';
 import { obtenerBuffer, fijar } from './corpus.js';
+import { OPCIONES_GRANO } from './snapshot.js';
+
+// El instrumento del visor de archivos comprimidos. Vivía en comprimido.js; vino
+// aquí el 2026-12-05 porque la caminata simulada (caminata.js) tiene que sonar
+// con lo mismo que el visor y el render de su partitura.
+export const OPCIONES_VISOR = {
+    smoothingTime:        1.5,
+    maxRandomPitch:       0.25,
+    pointerTransitionTime: 4.0,
+    transitionCurve:      'easeInOut',
+    jitter:               0.04,
+    ...OPCIONES_GRANO
+};
 
 const CRUCE   = 4.0;    // s — lo que dura la mezcla entre dos notas
 const CORTE   = 0.15;   // s — la voz que se iba, si hace falta reusarla

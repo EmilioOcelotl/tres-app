@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="es" data-soporte="papel">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <title>Caminata simulada — Tres Estudios Abiertos</title>
+    <link rel="stylesheet" href="/tokens.css">
+    <script type="importmap">
+        {
+            "imports": {
+                "treslib/GrainEngine":  "https://cdn.jsdelivr.net/npm/treslib@1.12.0/src/GrainEngine.js",
+                "treslib/SnapToGrains": "https://cdn.jsdelivr.net/npm/treslib@1.12.0/src/SnapToGrains.js"
+            }
+        }
+    </script>
+    <style>
+        body { margin: 2rem; background: var(--soporte); color: var(--tinta); font: 13px/1.5 var(--f-control, monospace); }
+        button { font: inherit; padding: 6px 12px; cursor: pointer; }
+        #log { white-space: pre; margin-top: 1rem; }
+        #salidas a { display: block; margin-top: .4rem; color: var(--tinta); }
+    </style>
+</head>
+<body>
+    <p>Caminata simulada: recorre la edición panel por panel, con el tiempo de lectura de cada uno, y la renderiza como audio.</p>
+    <button id="btn-caminar">caminar y renderizar</button> <span id="avance" aria-live="polite"></span>
+    <div id="log"></div>
+    <div id="salidas"></div>
+    <script type="module" src="/caminata.js"></script>
+</body>
+</html>

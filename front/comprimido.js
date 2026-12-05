@@ -6,13 +6,14 @@
 // cruzan, igual que el grafo 3D — ver voces.js) modulada por el panel visible:
 // el scroll es el modulador.
 
-import { generateSyntheticPixels, OPCIONES_GRANO } from './snapshot.js';
+import { generateSyntheticPixels } from './snapshot.js';
 import { cargarCatalogo, usarCatalogo, catalogo, conTermino, materialParaNota, urlDeMaterial } from './corpus.js';
-import { Voces } from './voces.js';
+import { Voces, OPCIONES_VISOR } from './voces.js';
 import { Grabador, DURACION_MAXIMA, duracionLegible } from './partitura.js';
 import { renderizarPartitura, masterizar, codificarMp3 } from './render-partitura.js';
 import { ponerIconos, rotular } from './iconos.js';
 import { snapPortada, hayInterludio, snapInterludio, snapContraportada } from './paneles.js';
+import { textos } from './textos.js';
 
 const RECETA_DEFAULT  = 'primera-caminata';
 const SEMILLA_DEFAULT = 9;
@@ -26,10 +27,11 @@ const EDICION = (() => {
     return m ? m[1] : null;
 })();
 
-const NOMBRE_PARTE = {
-    p1: 'parte I', p2: 'parte II', p3: 'parte III',
-    refs: 'referencias', root: 'raíz'
-};
+// `?lang=en` sólo dentro de una edición congelada: lee el acta traducida
+// (instancia.en.json) y pone en inglés los textos fijos. El visor vivo regenera
+// sobre la base en español, así que ahí no hay inglés que mostrar.
+const IDIOMA = EDICION && new URLSearchParams(window.location.search).get('lang') === 'en' ? 'en' : 'es';
+const TX = textos(IDIOMA);
 
 // Paletas por Parte sobre papel: mismas tintas que el PDF de render.js,
 // índice 0 = tinta plena → 3 = papel (espejo del (3−v)/3 del impreso)
@@ -55,16 +57,9 @@ const AudioSystem = {
     grabador: null, // la partitura de la sesión, ver partitura.js
 };
 
-// El instrumento: lo usan las voces en vivo y el render de la partitura, que
-// tiene que sonar con lo mismo.
-const OPCIONES_VOCES = {
-    smoothingTime:        1.5,
-    maxRandomPitch:       0.25,
-    pointerTransitionTime: 4.0,
-    transitionCurve:      'easeInOut',
-    jitter:               0.04,
-    ...OPCIONES_GRANO
-};
+// El instrumento (OPCIONES_VISOR, en voces.js): lo usan las voces en vivo, el
+// render de la partitura y la caminata simulada, que tienen que sonar con lo mismo.
+const OPCIONES_VOCES = OPCIONES_VISOR;
 
 // ------------------------------------------------- snapshot sintético (port)
 
@@ -222,7 +217,7 @@ async function alternarGrabacion() {
         }
         btn.classList.add('activo');
         estado.textContent = '';
-        const pintar = () => rotular(btn, 'detener', `detener ${relojGrabacion(g.transcurrido)}`, { parpadea: true });
+        const pintar = () => rotular(btn, 'detener', TX.detener(relojGrabacion(g.transcurrido)), { parpadea: true });
         pintar();
         intervaloGrabacion = setInterval(pintar, 500);
         return;
@@ -234,11 +229,10 @@ async function alternarGrabacion() {
     btn.classList.remove('activo');
     btn.disabled = true;
 
-    const ETAPA = { materiales: 'cargando materiales', render: 'renderizando', mp3: 'codificando' };
-    const avance = (etapa, x) => rotular(btn, 'progreso', `${ETAPA[etapa]} ${Math.round(x * 100)}%`, { progreso: x });
+    const avance = (etapa, x) => rotular(btn, 'progreso', `${TX.etapa[etapa]} ${Math.round(x * 100)}%`, { progreso: x });
     try {
         const audio = await renderizarPartitura(partitura, OPCIONES_VOCES, avance);
-        rotular(btn, 'progreso', 'ajustando nivel', { progreso: 1 });
+        rotular(btn, 'progreso', TX.ajustandoNivel, { progreso: 1 });
         await new Promise(r => setTimeout(r, 0));
         partitura.master = masterizar(audio);
         const mp3 = await codificarMp3(audio, avance);
@@ -248,17 +242,17 @@ async function alternarGrabacion() {
         const json = new Blob([JSON.stringify(partitura, null, 1)], { type: 'application/json' });
         estado.innerHTML = '';
         const a = el('a');
-        rotular(a, 'descargar', 'partitura');
+        rotular(a, 'descargar', TX.partitura);
         a.href = URL.createObjectURL(json);
         a.download = `${nombre}.json`;
-        a.title = 'La partitura de esta grabación (JSON): con ella se vuelve a producir el mismo audio';
+        a.title = TX.tituloPartitura;
         estado.appendChild(a);
     } catch (err) {
         console.error('Error renderizando la partitura:', err);
-        estado.textContent = 'no se pudo renderizar';
+        estado.textContent = TX.noRenderizar;
     } finally {
         btn.disabled = false;
-        rotular(btn, 'grabar', 'grabar');
+        rotular(btn, 'grabar', TX.grabar);
     }
 }
 
@@ -298,8 +292,8 @@ function construirTira(instancia) {
     // portada
     const portadaSnap = snapPortada(params);
     const portada = panelConSnap('panel-portada', portadaSnap, 'p2');
-    portada.appendChild(el('div', 'eyebrow', 'TRES ESTUDIOS ABIERTOS · ARCHIVO COMPRIMIDO'));
-    portada.appendChild(el('h1', null, params.titulo || 'sin título'));
+    portada.appendChild(el('div', 'eyebrow', TX.eyebrowPortada));
+    portada.appendChild(el('h1', null, params.titulo || TX.sinTitulo));
     portada.appendChild(crearCanvasDither(portadaSnap, 'p2'));
     if (narrativa.portada?.length) {
         portada.appendChild(el('div', 'epigrafe', narrativa.portada.join(' ')));
@@ -312,11 +306,11 @@ function construirTira(instancia) {
         bloque.appendChild(document.createTextNode(ep.atribucion));
         if (ep.termino) {
             bloque.appendChild(document.createElement('br'));
-            bloque.appendChild(el('span', 'epigrafe-termino', `por «${ep.termino}»`));
+            bloque.appendChild(el('span', 'epigrafe-termino', TX.porEpigrafe(ep.termino, ep.terminoOriginal)));
         }
         portada.appendChild(bloque);
     }
-    portada.appendChild(el('div', 'epigrafe', `semilla ${params.semilla} · ${fecha}`));
+    portada.appendChild(el('div', 'epigrafe', TX.semillaFecha(params.semilla, fecha)));
     tira.appendChild(portada);
 
     // fragmentos
@@ -327,24 +321,23 @@ function construirTira(instancia) {
         // El id lleva a la misma nota en el grafo: el puente por nota de vuelta.
         const id = el('a', 'noteid', paso.id);
         id.href = `/?nota=${encodeURIComponent(paso.id)}`;
-        id.title = 'ver esta nota en el grafo';
+        id.title = TX.verEnGrafo;
         id.style.color = `var(${TINTA_PARTE[paso.part] || '--tinta'})`;
         panel.appendChild(id);
         panel.appendChild(el('h2', null, paso.title));
 
-        const enlaces = paso.grado === 1 ? '1 enlace interno' : `${paso.grado || 0} enlaces internos`;
         panel.appendChild(el('div', 'via',
-            `${NOMBRE_PARTE[paso.part] || ''} · ${paso.wc} palabras · ${enlaces}`));
+            `${TX.parte[paso.part] || ''} · ${TX.palabras(paso.wc)} · ${TX.enlaces(paso.grado)}`));
 
         // Con `afinidad: termino` el paso se justifica por la palabra que comparten
         // las dos notas, y esa palabra se imprime: el criterio de selección es
         // material de la pieza, no un `via` mudo. El recorte se sesga para que el
         // término se vea en los dos paneles, así el lector puede comprobarlo.
-        const via = paso.via === 'inicio' ? 'punto de partida'
-                  : paso.via === 'salto' ? `salto desde: ${paso.origen}`
+        const via = paso.via === 'inicio' ? TX.inicio
+                  : paso.via === 'salto' ? TX.salto(paso.origen)
                   : paso.via === 'palabra' && paso.termino
-                    ? `por «${paso.termino}» desde: ${paso.origen}`
-                  : `enlazada desde: ${paso.origen}`;
+                    ? TX.porTermino(paso.termino, paso.origen, paso.terminoOriginal)
+                  : TX.enlazada(paso.origen);
         panel.appendChild(el('div', 'via', via));
 
         if (paso.esCodigo && paso.fragHtml) {
@@ -393,12 +386,12 @@ function construirTira(instancia) {
     const contraSnap = snapContraportada(params, pasos.length);
     const contra = panelConSnap('panel-contraportada', contraSnap, 'root');
     contra.innerHTML = `
-        <div class="fuerte">instancia irrepetible</div>
-        <div>semilla ${params.semilla} · ${pasos.length} pasos por los enlaces internos</div>
-        <div>la caminata depende del estado del documento: regenerar no repite</div>
+        <div class="fuerte">${TX.irrepetible}</div>
+        <div>${TX.pasosPor(params.semilla, pasos.length)}</div>
+        <div>${TX.regenerarNoRepite}</div>
         <br>
-        <div>las otras salidas de esta tesis —</div>
-        <div><a href="/">visualización 3D</a> · <a href="/pdf">PDF</a></div>
+        <div>${TX.otrasSalidas}</div>
+        <div><a href="/">${TX.visualizacion}</a> · <a href="/pdf">PDF</a></div>
     `;
     tira.appendChild(contra);
 
@@ -432,16 +425,16 @@ function observarPaneles() {
 
 async function cargarInstancia(receta, semilla) {
     const tira = document.getElementById('tira');
-    tira.innerHTML = '<div id="estado">generando instancia…</div>';
+    tira.innerHTML = `<div id="estado">${TX.generando}</div>`;
     AppState.panelActivo = null;
 
     const q = semilla != null ? `&semilla=${semilla}` : '';
     const res = EDICION
-        ? await fetch(`/comprimidos/${EDICION}/instancia.json`)
+        ? await fetch(`/comprimidos/${EDICION}/instancia${IDIOMA === 'en' ? '.en' : ''}.json`)
         : await fetch(`/api/comprimidos/instancia?receta=${encodeURIComponent(receta)}${q}`);
     if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        tira.innerHTML = `<div id="estado">error: ${err.error || res.status}</div>`;
+        tira.innerHTML = `<div id="estado">${TX.error(err.error || res.status)}</div>`;
         return;
     }
     const instancia = await res.json();
@@ -732,7 +725,48 @@ function prepararReceta() {
 
 // --------------------------------------------------------------------- init
 
+// Los textos fijos del HTML están en español; en inglés se reescriben antes de
+// que ponerIconos los convierta en rótulos. Dentro de una edición, un enlace
+// lleva a la misma edición en el otro idioma.
+function aplicarIdioma() {
+    if (IDIOMA !== 'es') {
+        document.documentElement.lang = IDIOMA;
+        document.title = `Tres Estudios Abiertos — ${TX.sub}`;
+        const poner = (id, texto, titulo) => {
+            const e = document.getElementById(id);
+            if (!e) return;
+            if (texto != null) e.textContent = texto;
+            if (titulo != null) e.title = titulo;
+        };
+        document.querySelector('#barra-titulo .sub').textContent = TX.sub;
+        poner('sel-receta', null, TX.tituloReceta);
+        poner('inp-semilla', null, TX.tituloSemilla);
+        poner('btn-render', TX.renderizar, TX.tituloRenderizar);
+        poner('btn-regenerar', TX.regenerar, TX.tituloRegenerar);
+        poner('btn-audio', TX.sonido(false), TX.tituloSonido);
+        poner('btn-grabar', TX.grabar, TX.tituloGrabar);
+        poner('btn-receta', TX.escribirReceta, TX.tituloEscribir);
+        const estado = document.getElementById('estado');
+        if (estado) estado.textContent = TX.cargando;
+    }
+    if (!EDICION) return;
+    const enlazar = () => {
+        const a = el('a', 'otro-idioma', TX.otroIdioma);
+        const url = new URL(window.location);
+        if (IDIOMA === 'en') url.searchParams.delete('lang'); else url.searchParams.set('lang', 'en');
+        a.href = url.pathname + url.search + url.hash;
+        a.title = TX.tituloOtroIdioma;
+        a.hreflang = IDIOMA === 'en' ? 'es' : 'en';
+        document.getElementById('barra-controles').appendChild(a);
+    };
+    // En español, el enlace sólo aparece si la edición tiene su acta en inglés.
+    if (IDIOMA === 'en') enlazar();
+    else fetch(`/comprimidos/${EDICION}/instancia.en.json`, { method: 'HEAD' })
+        .then(r => { if (r.ok) enlazar(); }).catch(() => {});
+}
+
 async function init() {
+    aplicarIdioma();
     ponerIconos();
     const urlParams = new URLSearchParams(window.location.search);
     if (urlParams.has('flat')) document.body.classList.add('flat');
@@ -779,7 +813,7 @@ async function init() {
     btnAudio.addEventListener('click', async () => {
         await initAudio();   // el click satisface la restricción del navegador
         AudioSystem.grainEnabled = !AudioSystem.grainEnabled;
-        rotular(btnAudio, AudioSystem.grainEnabled ? 'sonido-si' : 'sonido-no', `sonido: ${AudioSystem.grainEnabled ? 'sí' : 'no'}`);
+        rotular(btnAudio, AudioSystem.grainEnabled ? 'sonido-si' : 'sonido-no', TX.sonido(AudioSystem.grainEnabled));
         btnAudio.classList.toggle('activo', AudioSystem.grainEnabled);
         if (AudioSystem.grainEnabled && AppState.panelActivo) {
             activateGrains(AppState.panelActivo._snap);

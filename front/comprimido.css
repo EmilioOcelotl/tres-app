@@ -70,6 +70,9 @@ body {
 #grabar-estado { font-size: 0.62em; letter-spacing: 0.08em; }
 #grabar-estado:empty { display: none; }
 #grabar-estado a { color: var(--tinta); }
+/* edición en el otro idioma (ver aplicarIdioma en comprimido.js) */
+#barra-controles .otro-idioma { font-size: 0.62em; letter-spacing: 0.08em; color: var(--tinta-tenue); margin-left: 4px; }
+#barra-controles .otro-idioma:hover { color: var(--tinta); }
 
 #btn-receta.activo { border-color: var(--parte-1); color: var(--parte-1); }
 

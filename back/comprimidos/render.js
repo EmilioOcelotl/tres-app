@@ -15,6 +15,7 @@ import { generarInstancia, hashString, seededRandom } from './instancia.js';
 // Misma función que dibujan el grafo y el visor: el pliego y la pantalla tienen
 // que sacar la misma textura de la misma nota. Vive en front/ y esto la importa.
 import { generateSyntheticPixels } from '../../front/snapshot.js';
+import { textos } from '../../front/textos.js';
 import { NoteService } from '../services/noteService.js';
 import { procesarImagen, DPI, LPI_MOCKUP } from './riso.js';
 import { tokenizarLineaCodigo, envolverLineaTokens } from '../utils/tokensCodigo.js';
@@ -136,15 +137,15 @@ function enPanel(doc, x, y, w, h, rotar, fn) {
   doc.restore();
 }
 
-function pagPortada(doc, w, h, params, narrativa, fecha, epigrafe = null) {
+function pagPortada(doc, w, h, params, narrativa, fecha, epigrafe, tx) {
   const m = 16;
   doc.font('mono').fontSize(5.5).fillColor(COLOR_GRIS)
-     .text('TRES ESTUDIOS ABIERTOS', m, m, { characterSpacing: 1.5 })
-     .text('archivo comprimido · parte III', m, m + 9);
+     .text(tx.eyebrow, m, m, { characterSpacing: 1.5 })
+     .text(tx.sub, m, m + 9);
   // El título tiene hasta el snapshot (h·0.44) para caber: si a 22 pt no entra
   // se reduce hasta 12. Con «Anti» o «Iteración» no cambia nada; con un título
   // de tres renglones se encimaba con el dither.
-  const titulo = params.titulo || 'sin título';
+  const titulo = params.titulo || tx.sinTitulo;
   let cuerpo = 22;
   doc.font('texto');
   while (cuerpo > 12 && doc.fontSize(cuerpo).heightOfString(titulo, { width: w - 2 * m }) > h * 0.21) cuerpo--;
@@ -164,11 +165,11 @@ function pagPortada(doc, w, h, params, narrativa, fecha, epigrafe = null) {
        .text(epigrafe.atribucion, { width: w - 2 * m });
     if (epigrafe.termino) {
       doc.fontSize(5.5).fillColor(COLOR_PARTE.p2)
-         .text(`por «${epigrafe.termino}»`, { width: w - 2 * m });
+         .text(tx.porEpigrafe(epigrafe.termino, epigrafe.terminoOriginal), { width: w - 2 * m });
     }
   }
   doc.font('mono').fontSize(5.5).fillColor(COLOR_GRIS)
-     .text(`semilla ${params.semilla} · ${fecha}`, m, h - m - 8);
+     .text(tx.semillaFecha(params.semilla, fecha), m, h - m - 8);
 }
 
 // Fragmento de código a dos tintas: comentarios en la tinta de la Parte,
@@ -214,9 +215,7 @@ function dibujarCodigo(doc, frag, x, y, ancho, yMax, colorParte) {
 // El panel no lleva número de página: en su lugar, el identificador de la nota
 // en Trilium y sus datos relacionales (parte, palabras, grado en el grafo de
 // citas). La secuencia la marca el pliego, no una jerarquía impresa.
-const NOMBRE_PARTE = { p1: 'parte I', p2: 'parte II', p3: 'parte III', refs: 'referencias', root: 'raíz' };
-
-function pagFragmento(doc, w, h, paso, blobs) {
+function pagFragmento(doc, w, h, paso, blobs, tx) {
   const m = 16;
   const color = COLOR_PARTE[paso.part] || COLOR_TINTA;
   doc.rect(0, 0, 4, h).fill(color);
@@ -236,14 +235,13 @@ function pagFragmento(doc, w, h, paso, blobs) {
   // las dos notas, y esa palabra se imprime: el criterio de selección es
   // material de la pieza, no un `via` mudo. El recorte se sesga para que el
   // término se vea en los dos paneles, así el lector puede comprobarlo.
-  const via = paso.via === 'inicio' ? 'punto de partida'
-            : paso.via === 'salto' ? `salto desde: ${paso.origen}`
+  const via = paso.via === 'inicio' ? tx.inicio
+            : paso.via === 'salto' ? tx.salto(paso.origen)
             : paso.via === 'palabra' && paso.termino
-              ? `por «${paso.termino}» desde: ${paso.origen}`
-            : `enlazada desde: ${paso.origen}`;
-  const enlaces = paso.grado === 1 ? '1 enlace interno' : `${paso.grado || 0} enlaces internos`;
+              ? tx.porTermino(paso.termino, paso.origen, paso.terminoOriginal)
+            : tx.enlazada(paso.origen);
   doc.font('mono').fontSize(5.5).fillColor(COLOR_GRIS)
-     .text(`${NOMBRE_PARTE[paso.part] || ''} · ${paso.wc} palabras · ${enlaces}`,
+     .text(`${tx.parte[paso.part] || ''} · ${tx.palabras(paso.wc)} · ${tx.enlaces(paso.grado)}`,
            m, doc.y + 4, { width: w - 2 * m })
      .text(via, m, doc.y + 2, { width: w - 2 * m });
 
@@ -270,21 +268,21 @@ function pagInterludio(doc, w, h, params, num) {
   dibujarSnapshot(doc, px, 30, 42, 16, 16, celda, COLOR_PARTE.p1);
 }
 
-function pagContraportada(doc, w, h, params, pasos, fecha) {
+function pagContraportada(doc, w, h, params, pasos, fecha, tx) {
   const m = 16;
   doc.font('mono').fontSize(6).fillColor(COLOR_TINTA)
-     .text('instancia irrepetible', m, h * 0.3)
-     .text(`semilla ${params.semilla} · ${pasos.length} pasos por los enlaces internos`, m, doc.y + 3, { width: w - 2 * m });
+     .text(tx.irrepetible, m, h * 0.3)
+     .text(tx.pasosPor(params.semilla, pasos.length), m, doc.y + 3, { width: w - 2 * m });
   doc.font('mono').fontSize(6).fillColor(COLOR_GRIS)
-     .text('las otras salidas de esta tesis —', m, doc.y + 14)
-     .text(`${URL_SALIDAS}  (PDF · visualización 3D)`, m, doc.y + 2, { width: w - 2 * m });
+     .text(tx.otrasSalidas, m, doc.y + 14)
+     .text(tx.salidasPdf(URL_SALIDAS), m, doc.y + 2, { width: w - 2 * m });
   doc.font('mono').fontSize(5.5).fillColor(COLOR_GRIS)
      .text(`render.js · ${fecha}`, m, h - m - 8);
 }
 
 // -------------------------------------------------------------------- zine 8
 
-function renderZine8(doc, paginas) {
+function renderZine8(doc, paginas, tx) {
   // Pliego A4 apaisado; 4 columnas × 2 filas. Doblez central horizontal,
   // corte del cuarto central (línea punteada). Fila superior rotada 180°.
   const SW = 842, SH = 595;
@@ -305,7 +303,7 @@ function renderZine8(doc, paginas) {
   doc.dash(3, { space: 3 }).strokeColor('#999999')
      .moveTo(SW / 4, ph).lineTo(3 * SW / 4, ph).stroke().undash();
   doc.font('mono').fontSize(5).fillColor('#999999')
-     .text('8< corte', SW / 2 - 14, ph - 9);
+     .text(tx.corte, SW / 2 - 14, ph - 9);
   doc.restore();
 
   // Páginas de lectura (orden secuencial, para pantalla y revisión)
@@ -317,7 +315,7 @@ function renderZine8(doc, paginas) {
 
 // ---------------------------------------------------------------------- mapa
 
-function renderMapa(doc, paginas, params, pasos) {
+function renderMapa(doc, paginas, params, pasos, tx) {
   // Acordeón: un panel por página lógica. Frente = secuencia; reverso =
   // imagen única (campo dither + el recorrido de la caminata).
   const PW = 240, PH = 595;
@@ -362,7 +360,7 @@ function renderMapa(doc, paginas, params, pasos) {
        .text(`${i + 1} · ${p.paso.title}`, p.x - 70, p.y + r + 6, { width: 140, align: 'center' });
   });
   doc.font('mono').fontSize(6).fillColor(COLOR_GRIS)
-     .text(`${params.titulo || ''} — recorrido de la semilla ${params.semilla}`, 16, SH - 20);
+     .text(tx.recorrido(params.titulo || '', params.semilla), 16, SH - 20);
   doc.restore();
 }
 
@@ -371,8 +369,11 @@ function renderMapa(doc, paginas, params, pasos) {
 // Dibuja el cuadernillo de una instancia y lo entrega como Buffer. Lo usan el
 // script (que además lo escribe a salida/ con su acta) y la ruta del visor que
 // genera el PDF de un visitante, que no escribe nada a disco.
-export async function renderizarPDF(instancia) {
+// `idioma` sólo cambia los textos fijos; el de la tesis viene ya traducido en
+// el acta (instancia.en.json, ver traducir-edicion.js).
+export async function renderizarPDF(instancia, idioma = 'es') {
   const { params, narrativa, pasos, fecha } = instancia;
+  const tx = textos(idioma);
   const blobs = await cargarImagenes(pasos);
 
   const doc = new PDFDocument({ autoFirstPage: false, margin: 0 });
@@ -380,20 +381,20 @@ export async function renderizarPDF(instancia) {
   doc.registerFont('mono', FUENTE_MONO);
   doc.registerFont('monobold', FUENTE_MONO_B);
 
-  const paginas = [(w, h) => pagPortada(doc, w, h, params, narrativa, fecha, instancia.epigrafe)];
+  const paginas = [(w, h) => pagPortada(doc, w, h, params, narrativa, fecha, instancia.epigrafe || null, tx)];
   const cuerpo = params.formato === 'zine8' ? 6 : pasos.length;
   for (let i = 0; i < cuerpo; i++) {
-    if (i < pasos.length) paginas.push((w, h) => pagFragmento(doc, w, h, pasos[i], blobs));
+    if (i < pasos.length) paginas.push((w, h) => pagFragmento(doc, w, h, pasos[i], blobs, tx));
     else paginas.push((w, h) => pagInterludio(doc, w, h, params, i));
   }
-  paginas.push((w, h) => pagContraportada(doc, w, h, params, pasos, fecha));
+  paginas.push((w, h) => pagContraportada(doc, w, h, params, pasos, fecha, tx));
 
   const trozos = [];
   doc.on('data', t => trozos.push(t));
   const listo = new Promise((res, rej) => { doc.on('end', res); doc.on('error', rej); });
 
-  if (params.formato === 'zine8') renderZine8(doc, paginas);
-  else renderMapa(doc, paginas, params, pasos);
+  if (params.formato === 'zine8') renderZine8(doc, paginas, tx);
+  else renderMapa(doc, paginas, params, pasos, tx);
 
   doc.end();
   await listo;

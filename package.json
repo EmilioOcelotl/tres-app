@@ -10,6 +10,7 @@
     "escribir": "node back/escribir/cli.js",
     "comprimido": "node back/comprimidos/render.js",
     "publicar": "node back/comprimidos/publicar.js",
+    "traducir": "node back/comprimidos/traducir-edicion.js",
     "corpus": "node back/scripts/corpus-sonoro.mjs"
   },
   "dependencies": {

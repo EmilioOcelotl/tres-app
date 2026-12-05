@@ -36,6 +36,7 @@ router.get('/', (req, res) => {
           <span class="meta">semilla ${e.semilla} · ${e.formato} · ${e.pasos} pasos · ${e.imagenes} imágenes</span>
         </a>
         ${e.pdf ? `<a class="pdf" href="/comprimidos/${e.slug}/cuadernillo.pdf">pdf</a>` : ''}
+        ${traducida(e.slug) ? `<a class="pdf" href="/comprimidos/${e.slug}?lang=en" hreflang="en" title="English edition">en</a>` : ''}
       </li>`).join('');
 
   res.type('html').send(`<!DOCTYPE html>
@@ -83,21 +84,28 @@ router.get('/', (req, res) => {
 </main></body></html>`);
 });
 
-router.get('/:slug/instancia.json', (req, res) => {
-  const { slug } = req.params;
-  if (!slugValido(slug)) return res.status(404).json({ error: 'Edición no encontrada' });
-  const ruta = path.join(dirEdicion(slug), 'instancia.json');
-  if (!fs.existsSync(ruta)) return res.status(404).json({ error: `Edición no encontrada: ${slug}` });
-  res.sendFile(ruta);
-});
+// Cada edición puede tener su gemela en inglés: `instancia.en.json` y
+// `cuadernillo.en.pdf` (ver comprimidos/traducir-edicion.js). El visor la lee
+// con `?lang=en`.
+const traducida = (slug) => fs.existsSync(path.join(dirEdicion(slug), 'instancia.en.json'));
 
-router.get('/:slug/cuadernillo.pdf', (req, res) => {
-  const { slug } = req.params;
-  if (!slugValido(slug)) return res.status(404).send('Edición no encontrada');
-  const ruta = path.join(dirEdicion(slug), 'cuadernillo.pdf');
-  if (!fs.existsSync(ruta)) return res.status(404).send(`Sin PDF para ${slug}`);
-  res.sendFile(ruta);
-});
+for (const sufijo of ['', '.en']) {
+  router.get(`/:slug/instancia${sufijo}.json`, (req, res) => {
+    const { slug } = req.params;
+    if (!slugValido(slug)) return res.status(404).json({ error: 'Edición no encontrada' });
+    const ruta = path.join(dirEdicion(slug), `instancia${sufijo}.json`);
+    if (!fs.existsSync(ruta)) return res.status(404).json({ error: `Edición no encontrada: ${slug}${sufijo}` });
+    res.sendFile(ruta);
+  });
+
+  router.get(`/:slug/cuadernillo${sufijo}.pdf`, (req, res) => {
+    const { slug } = req.params;
+    if (!slugValido(slug)) return res.status(404).send('Edición no encontrada');
+    const ruta = path.join(dirEdicion(slug), `cuadernillo${sufijo}.pdf`);
+    if (!fs.existsSync(ruta)) return res.status(404).send(`Sin PDF para ${slug}${sufijo}`);
+    res.sendFile(ruta);
+  });
+}
 
 // Pozo compartido: el PNG procesado depende del adjunto, no de la edición.
 router.get('/:slug/img/:id.png', (req, res) => {
