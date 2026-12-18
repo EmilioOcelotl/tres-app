@@ -18,6 +18,32 @@ const fontsPath = path.join(__dirname, '..', '..', 'assets', 'fonts');
 const COLOR_ACCENT = '#000000';
 const COLOR_TEXT   = '#111111';
 const COLOR_DIM    = '#888888';
+
+// ── Carátula ─────────────────────────────────────────────────────────────────
+// Título y subtítulo decididos por el autor el 2026-12-04 («Tres Sistemas
+// Abiertos»; antes «Tres Estudios Abiertos»). Las entidades de adscripción del
+// comité están pendientes: las confirma el autor.
+const CARATULA = {
+  titulo: 'TRES SISTEMAS ABIERTOS',
+  subtitulo: 'Escritura, sonido y archivo en una investigación artística basada en código',
+  grado: 'Doctor en Música (Tecnología Musical)',
+  autor: 'Emilio Ocelotl Reyes',
+  comite: [
+    { nombre: 'Hugo Solís',         rol: 'tutor principal', entidad: 'entidad de adscripción' },
+    { nombre: 'Iracema de Andrade', rol: '',                entidad: 'entidad de adscripción' },
+    { nombre: 'Fernando Monreal',   rol: '',                entidad: 'entidad de adscripción' },
+  ],
+  lugarFecha: 'Ciudad de México, 2027',
+};
+const ESCUDO_UNAM = path.join(__dirname, '..', '..', 'assets', 'img', 'escudo-unam.png');
+// Texto literal de la plantilla oficial (caratula-tesis-o-tesina.docx).
+const DECLARACION_ETICA =
+  'Declaro conocer el Código de Ética de la Universidad Nacional Autónoma de México, ' +
+  'plasmado en la Legislación Universitaria. Con base en las definiciones de integridad ' +
+  'y honestidad ahí especificadas, aseguro mediante mi firma al calce que el presente ' +
+  'trabajo es original y enteramente de mi autoría. Todas las citas de obras elaboradas ' +
+  'por otros autores, o sus referencias, aparecen aquí debida y adecuadamente señaladas, ' +
+  'así como acreditadas mediante las convenciones editoriales correspondientes.';
 const OBLICUO_CURSIVA = 12; // grados: la itálica simulada de Space Grotesk
 
 // Notas de código (type=code en Trilium): tipografía y paleta de sintaxis
@@ -1138,74 +1164,116 @@ router.get('/', async (req, res) => {
     });
 
     // ── PORTADA ──────────────────────────────────────────────────────────────
-    doc.moveDown(2.5);
+    // Contenido de la carátula oficial del Posgrado en Música (plantilla
+    // caratula-tesis-o-tesina.docx): escudo, entidades, título, «Tesis», grado,
+    // presenta, comité tutor con entidad de adscripción, lugar y año; en la
+    // página siguiente, la declaración de ética académica. El diseño es propio
+    // (pendiente de consulta con la Coordinación, 2026-12).
+    {
+      const x = MARGIN;
+      const y0 = MARGIN_V + 4;
 
-    doc.fillColor(COLOR_DIM)
-       .font(fontPath)
-       .fontSize(9)
-       .text('UNIVERSIDAD NACIONAL AUTÓNOMA DE MÉXICO', { align: 'left' })
-       .moveDown(0.5);
+      // El escudo mide lo mismo que el bloque de entidades: su borde superior
+      // coincide con las mayúsculas de la primera línea y el inferior con la
+      // línea base de la última («Instituto de Investigaciones Antropológicas»;
+      // pedido del autor 2026-12-18). Las posiciones de las líneas no dependen
+      // de x, así que se calculan antes de dibujar: una línea, un moveDown(0.4)
+      // y cuatro líneas más.
+      doc.font(fontPath).fontSize(9);
+      const lineaH = doc.currentLineHeight(true);
+      const ascendente = doc._font.ascender / 1000 * 9;
+      const altoMayus = doc._font.capHeight / 1000 * 9;
+      const yPrimera = y0 + 2;
+      const yUltima = yPrimera + lineaH * (1 + 0.4 + 3);
+      const escudoY = yPrimera + ascendente - altoMayus;
+      const escudoH = (yUltima + ascendente) - escudoY;
+      const escudoW = escudoH * 900 / 1012;
+      const textoX = x + escudoW + 14;
 
-    doc.fillColor(COLOR_DIM)
-       .font(fontPath)
-       .fontSize(9)
-       .text('Programa de Maestría y Doctorado en Música', { align: 'left' })
-       .text('Facultad de Música', { align: 'left' })
-       .text('Instituto de Ciencias Aplicadas y Tecnología', { align: 'left' })
-       .text('Instituto de Investigaciones Antropológicas', { align: 'left' })
-       .moveDown(2);
+      // Escudo: Wikimedia Commons, «Escudo-UNAM-escalable.svg» (dominio
+      // público; insignia de la UNAM). Rasterizado a 900 px desde el SVG,
+      // que también está en assets/img/.
+      doc.image(ESCUDO_UNAM, x, escudoY, { width: escudoW, height: escudoH });
 
-    reglaTenue(doc, doc.y, '#cccccc', 0.4);
-    doc.moveDown(2);
+      doc.fillColor(COLOR_DIM).font(fontPath).fontSize(9)
+         .text('UNIVERSIDAD NACIONAL AUTÓNOMA DE MÉXICO', textoX, yPrimera, { align: 'left' })
+         .moveDown(0.4)
+         .text('Programa de Maestría y Doctorado en Música', textoX, doc.y, { align: 'left' })
+         .text('Facultad de Música', { align: 'left' })
+         .text('Instituto de Ciencias Aplicadas y Tecnología', { align: 'left' })
+         .text('Instituto de Investigaciones Antropológicas', { align: 'left' });
 
-    doc.fillColor(COLOR_ACCENT)
-       .font(fontPath)
-       .fontSize(18)
-       .text('TRES ESTUDIOS ABIERTOS', { align: 'left', characterSpacing: 1 })
-       .moveDown(0.5);
+      doc.y = Math.max(doc.y, escudoY + escudoH) + 16;
+      doc.x = x;
+      reglaTenue(doc, doc.y, '#cccccc', 0.4);
+      doc.y += 20;
 
-    doc.fillColor(COLOR_DIM)
-       .font(fontPath)
-       .fontSize(9)
-       .text(
-         'Escritura de código en Javascript para el performance audiovisual y la investigación artística',
-         { align: 'left', lineGap: 4 }
-       )
-       .moveDown(1.5);
+      doc.fillColor(COLOR_ACCENT).font(fontPath).fontSize(18)
+         .text(CARATULA.titulo, x, doc.y, { align: 'left', characterSpacing: 1 })
+         .moveDown(0.4);
 
-    doc.fillColor(COLOR_DIM)
-       .font(fontPath)
-       .fontSize(9)
-       .text('Que para optar por el grado de', { align: 'left' })
-       .moveDown(0.6);
+      doc.fillColor(COLOR_DIM).font(fontPath).fontSize(9)
+         .text(CARATULA.subtitulo, { align: 'left', lineGap: 4 })
+         .moveDown(1.4);
 
-    doc.fillColor(COLOR_TEXT)
-       .font(fontPath)
-       .fontSize(10.5)
-       .text('Doctor en Música', { align: 'left' })
-       .text('Tecnología Musical', { align: 'left' })
-       .moveDown(0.6);
+      doc.fillColor(COLOR_TEXT).font(fontPath).fontSize(10.5)
+         .text('Tesis', { align: 'left' })
+         .moveDown(0.5);
 
-    doc.fillColor(COLOR_DIM)
-       .font(fontPath)
-       .fontSize(9)
-       .text('Presenta', { align: 'left' })
-       .moveDown(0.5);
+      doc.fillColor(COLOR_DIM).font(fontPath).fontSize(9)
+         .text('Que, para optar por el grado de', { align: 'left' })
+         .moveDown(0.4);
 
-    doc.fillColor(COLOR_TEXT)
-       .font(fontPath)
-       .fontSize(12)
-       .text('Emilio Ocelotl Reyes', { align: 'left' })
-       .moveDown(0.6);
+      doc.fillColor(COLOR_TEXT).font(fontPath).fontSize(10.5)
+         .text(CARATULA.grado, { align: 'left' })
+         .moveDown(0.9);
 
-    doc.fillColor(COLOR_DIM)
-       .font(fontPath)
-       .fontSize(9)
-       .text('Tutor Principal: Hugo Solís', { align: 'left' })
-       .text('Comité tutor: Iracema de Andrade y Fernando Monreal', { align: 'left' });
+      doc.fillColor(COLOR_DIM).font(fontPath).fontSize(9)
+         .text('Presenta', { align: 'left' })
+         .moveDown(0.4);
 
-    // Página en blanco (página 1)
+      doc.fillColor(COLOR_TEXT).font(fontPath).fontSize(12)
+         .text(CARATULA.autor, { align: 'left' })
+         .moveDown(1.2);
+
+      doc.fillColor(COLOR_DIM).font(fontPath).fontSize(9)
+         .text('Miembros del comité tutor', { align: 'left' })
+         .moveDown(0.4);
+      doc.fillColor(COLOR_TEXT).font(fontPath).fontSize(9);
+      for (const m of CARATULA.comite) {
+        doc.text(`${m.nombre}${m.rol ? `, ${m.rol}` : ''} (${m.entidad})`, { align: 'left', lineGap: 2 });
+      }
+
+      // Lugar y año, al pie de la portada.
+      doc.fillColor(COLOR_DIM).font(fontPath).fontSize(9)
+         .text(CARATULA.lugarFecha, x, PAGE_H - MARGIN_V - 12, { align: 'left', lineBreak: false });
+    }
+
+    // ── DECLARACIÓN DE ÉTICA ACADÉMICA (página 1) ───────────────────────────
+    // La plantilla oficial la pide en la página siguiente a la carátula, con
+    // firma al calce. Texto literal de la plantilla. Va en la mitad inferior
+    // de la página, que antes quedaba en blanco.
     doc.addPage();
+    {
+      const x = MARGIN;
+      const ancho = PAGE_W - 2 * MARGIN;
+      doc.font(fontPath).fontSize(9);
+      const altoTexto = doc.heightOfString(DECLARACION_ETICA, { width: ancho, align: 'left', lineGap: 3 });
+      const altoBloque = 14 + altoTexto + 56 + 12;
+      let y = PAGE_H - MARGIN_V - altoBloque;
+
+      doc.fillColor(COLOR_DIM).text('Declaración de ética académica', x, y, { align: 'left' });
+      y += 14;
+      doc.fillColor(COLOR_TEXT)
+         .text(DECLARACION_ETICA, x, y, { width: ancho, align: 'left', lineGap: 3 });
+      y += altoTexto + 44;
+
+      // Firma al calce
+      doc.moveTo(x, y).lineTo(x + 170, y).lineWidth(0.5).strokeColor(COLOR_DIM).stroke();
+      doc.fillColor(COLOR_DIM).fontSize(9)
+         .text(CARATULA.autor, x, y + 5, { align: 'left', lineBreak: false });
+    }
+    // (El índice agrega sus páginas a partir de aquí: empieza en la página 2.)
 
     // ── CAPÍTULOS ─────────────────────────────────────────────────────────────
     const aclaracionesChapter = rootFiltrado.children?.find(ch =>
