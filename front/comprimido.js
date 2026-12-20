@@ -401,22 +401,38 @@ function construirTira(instancia) {
     observarPaneles();
 }
 
-// El scroll como modulador: el panel más visible define los granos.
+// El scroll como modulador: el panel que ocupa más pantalla define los granos.
+//
+// Hasta el 2026-12-19 se elegía el más visible *de los que acababan de avisar*,
+// con umbrales en 0.4 y 0.6. Pero el observer sólo avisa de los paneles que
+// cruzaron un umbral, y un panel que baja del 60 % sigue contando como visible:
+// al bajar, el panel nuevo entraba al 40 % y 195 px después el anterior, solo en
+// su aviso, volvía a ganar. Mientras se leía un panel sonaba el de antes (al
+// subir, el de después). Medido en Chromium a 1920×1080 sobre primera-caminata.
+//
+// Ahora se guarda lo visible de cada panel y gana el que ocupa más alto de
+// pantalla (píxeles, no proporción: un panel más alto que la ventana nunca
+// llega a 1). Umbrales cada 1 %, unos 9 px. Sin margen (decisión del autor
+// 2026-12-19): el cambio cae cuando la frontera entre dos paneles cruza el
+// centro de la pantalla, y ahí un movimiento mínimo de la rueda cambia la nota.
+// La frontera se puede tocar.
+const UMBRALES = Array.from({ length: 101 }, (_, i) => i / 100);
+
 function observarPaneles() {
     if (AppState.observer) AppState.observer.disconnect();
+    const visible = new Map();   // panel → alto visible en px
     AppState.observer = new IntersectionObserver(entries => {
-        let mejor = null;
         for (const e of entries) {
-            if (e.isIntersecting && (!mejor || e.intersectionRatio > mejor.intersectionRatio)) {
-                mejor = e;
-            }
+            visible.set(e.target, e.isIntersecting ? e.intersectionRect.height : 0);
         }
-        if (!mejor) return;
-        const panel = mejor.target;
-        if (panel === AppState.panelActivo) return;
+        let panel = null, mayor = 0;
+        for (const [p, alto] of visible) {
+            if (alto > mayor) { mayor = alto; panel = p; }
+        }
+        if (!panel || panel === AppState.panelActivo) return;
         AppState.panelActivo = panel;
         activateGrains(panel._snap);
-    }, { threshold: [0.4, 0.6] });
+    }, { threshold: UMBRALES });
 
     document.querySelectorAll('.panel').forEach(p => AppState.observer.observe(p));
 }
