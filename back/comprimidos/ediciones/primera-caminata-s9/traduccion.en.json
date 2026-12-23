@@ -1,0 +1,43 @@
+{
+  "titulo": "A walk through the database",
+  "epigrafe": {
+    "texto": "La emergencia del comentario",
+    "atribucion": "(4nt1, 2022)",
+    "termino": "comentario"
+  },
+  "narrativa": {
+    "general": [
+      "This recipe is a demo."
+    ],
+    "portada": []
+  },
+  "notas": {
+    "h2EO4TkCEmtK": {
+      "title": "Machine Learning",
+      "frag": "…artificial intelligence is not limited to the chat-type interactions that generative artificial intelligences allow. Machine learning makes it possible to solve specific problems without requiring great computing power or a service offered by a company, as is the case with the face tracking used in Second iteration - Anti…"
+    },
+    "qwXgB5ApCYzp": {
+      "title": "Generative Artificial Intelligence",
+      "frag": "…research, and I return to an important distinction: the use of this type of tool can have different connotations that involve authorship. This project takes up this type of platform as tools and not as co-creative agents. This project made use of Generative Artificial Intelligence tools and in…",
+      "termino": "intelligence"
+    },
+    "VhqHzridIzLQ": {
+      "title": "Comment",
+      "frag": "…of natural language that can become artificial language. This is set out in the methodology of my creative coding courses, and it is the starting point for making programs using natural language. On the other hand, the notion of comment can extend toward the comment as a poetic aspect…",
+      "termino": "artificial"
+    },
+    "iBRooPTkQnG6": {
+      "title": "Methodological Framework",
+      "frag": "…we could call conventional methodology. The stance of the researcher, who is also an artist-programmer. The general context in which the project put the method into operation. Finally, the relation this project has with the double structure mentioned above (which is really triple if we consider The Compressed Archives.…",
+      "termino": "methodology"
+    },
+    "0h83V0TdXzzH": {
+      "title": "Iteration as a mode of knowledge",
+      "frag": "…double diamond methodology and the development and increment of software through Agile or Scrum. Double Diamond and Design Thinking (Norman, 2013) and (Design Council, n.d.) Although this methodology plans iterations between processes defined as discovery, definition, development and delivery, the challenge and the outcome are defined…",
+      "termino": "methodology"
+    },
+    "RT2FomfJnv1Z": {
+      "title": "GLoop.js"
+    }
+  }
+}

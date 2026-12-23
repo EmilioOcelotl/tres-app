@@ -458,6 +458,12 @@ async function cargarInstancia(receta, semilla) {
     anotarInstancia(instancia);
 
     document.getElementById('inp-semilla').value = instancia.params.semilla;
+    // El menú lista las recetas con su título en español; en la edición traducida,
+    // la receta que se está leyendo se nombra como en su portada.
+    if (IDIOMA !== 'es' && instancia.params.titulo) {
+        const opcion = document.getElementById('sel-receta').selectedOptions[0];
+        if (opcion) opcion.textContent = instancia.params.titulo;
+    }
     if (!EDICION) {
         const url = new URL(window.location);
         url.searchParams.set('receta', receta);
